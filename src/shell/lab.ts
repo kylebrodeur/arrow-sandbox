@@ -36,6 +36,8 @@ export interface RenderRegion {
 
 export interface RenderContext {
   readonly route: LabRoute;
+  /** The package-owned canvas layout, shared with consumer chrome. */
+  readonly layout: LayoutController;
   /** Whether the render this context belongs to is still the current one. */
   isCurrent(): boolean;
 }
@@ -180,6 +182,7 @@ export function startLab(options: StartLabOptions): LabHandle {
         options.routes?.(url.pathname, url.search) ??
         resolveStoryRoute(url.pathname, url.search, options.index),
       isCurrent,
+      layout,
     };
     const { route } = context;
 

@@ -4,6 +4,7 @@ import type {
   ChromeLifecycle,
   LabHandle,
   LabRoute,
+  RenderContext,
   StoryContext,
   StoryHandle,
   StoryIndex,
@@ -223,14 +224,18 @@ describe("startLab", () => {
   });
 
   it("lets the consumer render details for an index route", () => {
+    let context!: RenderContext;
     const { lab, root } = setup({
       url: new URL("http://lab.test/"),
-      renderDetails: (region) => {
+      renderDetails: (region, renderContext) => {
+        context = renderContext;
         region.details.textContent = "Catalog details";
       },
     });
 
     expect(root.querySelector("[data-lab-details]")?.textContent).toBe("Catalog details");
+    expect(typeof context.layout.subscribe).toBe("function");
+    expect(context.layout.snapshot()).toEqual({ canvasWidth: 500 });
     lab.dispose();
   });
 
