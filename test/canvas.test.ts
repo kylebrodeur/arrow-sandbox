@@ -100,6 +100,26 @@ describe("mountStoryCanvas", () => {
     expect(plain.querySelector('[data-lab-resize="canvas"]')).toBeNull();
   });
 
+  it("follows shared layout changes and unsubscribes with the canvas mechanics", () => {
+    const container = document.createElement("div");
+    const controller = layout(480);
+    const mounted = mountStoryCanvas(
+      container,
+      story({ id: "v", title: "V", kind: "view" }),
+      {},
+      controller,
+    );
+    const wrapper = container.querySelector("section");
+
+    controller.setCanvasWidth(640);
+    expect(wrapper?.style.width).toBe("640px");
+
+    mounted.disposeMechanics();
+    controller.setCanvasWidth(800);
+    expect(wrapper?.style.width).toBe("640px");
+    controller.dispose();
+  });
+
   it("renders an inline diagnostic node instead of failing when the story throws", () => {
     const container = document.createElement("div");
     const mounted = mountStoryCanvas(

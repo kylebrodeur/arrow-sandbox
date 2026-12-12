@@ -1,6 +1,6 @@
 {
   "name": "arrow-sandbox",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": false,
   "type": "module",
   "description": "The Arrow story sandbox: story discovery, viewer routes, a generic lab shell, and a confined preview server.",

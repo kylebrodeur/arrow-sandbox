@@ -78,6 +78,9 @@ export function mountStoryCanvas(
 
   const lifecycle = createChromeLifecycle();
   if (presentation === "fixed-pane") {
+    lifecycle.own(layout.subscribe(({ canvasWidth }) => {
+      wrapper.style.width = `${canvasWidth}px`;
+    }));
     const resize = document.createElement("div");
     resize.dataset.labResize = "canvas";
     resize.className = "sb-resize-handle sb-canvas-resize-handle";
