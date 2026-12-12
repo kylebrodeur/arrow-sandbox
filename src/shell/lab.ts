@@ -55,6 +55,8 @@ export interface StartLabOptions {
   routes?(pathname: string, search: string): LabRoute | undefined;
   renderCatalog?: RenderUnit;
   renderDetails?: RenderUnit;
+  /** Maps a canonical lab href into the host document's URL shape. */
+  formatLink?(href: string): string;
   /** Renders a non-story route into the canvas region. */
   renderRoute?: RenderUnit;
 }
@@ -208,12 +210,10 @@ export function startLab(options: StartLabOptions): LabHandle {
     const next = new URL(link.href, window.location.href);
     if (next.origin !== window.location.origin) return;
     event.preventDefault();
-    window.history.pushState(
-      null,
-      "",
-      `${next.pathname}${next.search}${next.hash}`,
-    );
-    render(next);
+    const canonical = `${next.pathname}${next.search}${next.hash}`;
+    const hostHref = options.formatLink?.(canonical) ?? canonical;
+    window.history.pushState(null, "", hostHref);
+    render(new URL(hostHref, window.location.href));
   };
   const onPopState = (): void => render(new URL(window.location.href));
 

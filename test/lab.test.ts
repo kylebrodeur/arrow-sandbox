@@ -39,7 +39,7 @@ vi.mock("../src/viewer/canvas.js", () => ({
   }),
 }));
 
-import { startLab } from "../src/index.js";
+import { startLab, resolveStoryRoute } from "../src/index.js";
 
 interface Recorder {
   mounts: number;
@@ -202,6 +202,24 @@ describe("startLab", () => {
     h.order.length = 0;
     lab.dispose();
     expect(h.order).toContain("shell");
+  });
+
+  it("keeps generated links inside a host-mounted lab", () => {
+    const { lab, root } = setup({
+      formatLink: (href) => `/lab.html?route=${encodeURIComponent(href)}`,
+      routes: (pathname, search) => {
+        if (pathname !== "/lab.html") return undefined;
+        const route = new URLSearchParams(search).get("route");
+        return route ? resolveStoryRoute(route, "", index) : undefined;
+      },
+    });
+
+    clickLink(root, "/components/b");
+
+    expect(window.location.pathname).toBe("/lab.html");
+    expect(new URLSearchParams(window.location.search).get("route")).toBe("/components/b");
+    expect(b.state.mounts).toBe(1);
+    lab.dispose();
   });
 
   it("unwinds listeners, layout, canvas and story in order", () => {
