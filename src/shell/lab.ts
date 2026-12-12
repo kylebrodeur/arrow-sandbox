@@ -17,7 +17,6 @@ import {
 } from "../viewer/canvas.js";
 import {
   resolveStoryRoute,
-  routeHasDetails,
   storyForId,
   type LabRoute,
 } from "../viewer/routes.js";
@@ -185,12 +184,7 @@ export function startLab(options: StartLabOptions): LabHandle {
     const { route } = context;
 
     renderUnit("catalog", options.renderCatalog, context, sequence);
-    renderUnit(
-      "details",
-      routeHasDetails(route) ? options.renderDetails : undefined,
-      context,
-      sequence,
-    );
+    renderUnit("details", options.renderDetails, context, sequence);
 
     const story =
       route.kind === "story" ? storyForId(options.index, route.storyId) : undefined;

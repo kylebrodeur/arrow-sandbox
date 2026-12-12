@@ -222,6 +222,18 @@ describe("startLab", () => {
     lab.dispose();
   });
 
+  it("lets the consumer render details for an index route", () => {
+    const { lab, root } = setup({
+      url: new URL("http://lab.test/"),
+      renderDetails: (region) => {
+        region.details.textContent = "Catalog details";
+      },
+    });
+
+    expect(root.querySelector("[data-lab-details]")?.textContent).toBe("Catalog details");
+    lab.dispose();
+  });
+
   it("unwinds listeners, layout, canvas and story in order", () => {
     const { lab, root } = setup();
     h.order.length = 0;
