@@ -1,0 +1,58 @@
+/*
+ * The lab's public CSS.
+ *
+ * Every class here is prefixed `sb-` so the sandbox never collides with
+ * a host project's own styles, and nothing here carries a consumer's
+ * visual language: a project restyles by overriding these rules or by
+ * shipping its own stylesheet alongside.
+ */
+
+.sb-presentation {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sb-presentation-component {
+  align-items: center;
+  justify-content: center;
+}
+
+.sb-presentation-fixed-pane {
+  flex: none;
+}
+
+.sb-presentation-fill {
+  flex: 1 1 auto;
+}
+
+.sb-story-stage {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+.sb-resize-handle {
+  flex: none;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.sb-canvas-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.sb-canvas-diagnostic {
+  margin: 24px;
+  padding: 16px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 14px;
+}

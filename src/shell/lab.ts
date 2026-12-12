@@ -1,0 +1,249 @@
+/**
+ * The generic story lab.
+ *
+ * One shell, one canvas, one catalog region and one details region. The
+ * lab owns the story replacement discipline: dispose the previous story
+ * before mounting the next, count the disposals where a test can see
+ * them, and never let an async render from an abandoned route touch the
+ * DOM. Everything that differs between projects is a seam (routes,
+ * catalog, details and non-story route rendering), never a branch here.
+ */
+
+import type { StoryHandle, StoryModule } from "../story-types.js";
+import type { StoryIndex } from "../viewer/discovery.js";
+import {
+  mountStoryCanvas,
+  type CanvasMount,
+} from "../viewer/canvas.js";
+import {
+  resolveStoryRoute,
+  routeHasDetails,
+  storyForId,
+  type LabRoute,
+} from "../viewer/routes.js";
+import { createChromeLifecycle } from "./lifecycle.js";
+import {
+  createLayoutController,
+  type LayoutController,
+} from "./layout.js";
+
+export type RenderResult = void | (() => void) | Promise<void | (() => void)>;
+
+export interface RenderRegion {
+  readonly catalog: HTMLElement;
+  readonly canvas: HTMLElement;
+  readonly details: HTMLElement;
+}
+
+export interface RenderContext {
+  readonly route: LabRoute;
+  /** Whether the render this context belongs to is still the current one. */
+  isCurrent(): boolean;
+}
+
+export type RenderUnit = (
+  region: RenderRegion,
+  context: RenderContext,
+) => RenderResult;
+
+export interface StartLabOptions {
+  root: HTMLElement;
+  index: StoryIndex;
+  url: URL;
+  storageKey?: string;
+  /** Consumer-owned route kinds, consulted before the story routes. */
+  routes?(pathname: string, search: string): LabRoute | undefined;
+  renderCatalog?: RenderUnit;
+  renderDetails?: RenderUnit;
+  /** Renders a non-story route into the canvas region. */
+  renderRoute?: RenderUnit;
+}
+
+export interface LabHandle {
+  dispose(): void;
+}
+
+type UnitSlot = "catalog" | "details" | "route";
+
+interface LabParts extends RenderRegion {
+  shell: HTMLElement;
+}
+
+function buildShell(root: HTMLElement): LabParts {
+  root.replaceChildren();
+  const shell = document.createElement("div");
+  shell.dataset.labShell = "";
+  const catalog = document.createElement("aside");
+  catalog.dataset.labCatalog = "";
+  const canvas = document.createElement("main");
+  canvas.dataset.labCanvas = "";
+  const details = document.createElement("aside");
+  details.dataset.labDetails = "";
+  shell.append(catalog, canvas, details);
+  root.append(shell);
+  return { catalog, canvas, details, shell };
+}
+
+/**
+ * Start the lab against one root.
+ *
+ * The returned handle tears the whole lab down in one ordered cascade:
+ * listeners, layout, canvas mechanics, story, then the shell.
+ */
+export function startLab(options: StartLabOptions): LabHandle {
+  const lifecycle = createChromeLifecycle();
+  const parts = buildShell(options.root);
+  const layout: LayoutController = createLayoutController({
+    storageKey: options.storageKey ?? "arrow-sandbox:lab-layout",
+  });
+  lifecycle.own(() => layout.dispose());
+
+  let disposed = false;
+  let disposeCount = 0;
+  let renderSequence = 0;
+  options.root.setAttribute("data-dispose-count", "0");
+
+  let storyHandle: StoryHandle | undefined;
+  let canvasMount: CanvasMount | undefined;
+  const units: Record<UnitSlot, () => void> = {
+    catalog: () => undefined,
+    details: () => undefined,
+    route: () => undefined,
+  };
+
+  const adoptUnit = (
+    slot: UnitSlot,
+    result: RenderResult,
+    sequence: number,
+  ): void => {
+    if (!(result instanceof Promise)) {
+      if (typeof result === "function") units[slot] = result;
+      return;
+    }
+    void result.then((resolved) => {
+      if (typeof resolved !== "function") return;
+      if (sequence === renderSequence && !disposed) {
+        units[slot] = resolved;
+      } else {
+        resolved();
+      }
+    });
+  };
+
+  const renderUnit = (
+    slot: UnitSlot,
+    unit: RenderUnit | undefined,
+    context: RenderContext,
+    sequence: number,
+  ): void => {
+    units[slot]();
+    units[slot] = () => undefined;
+    if (unit) adoptUnit(slot, unit(parts, context), sequence);
+  };
+
+  const disposeStory = (): void => {
+    if (!storyHandle) return;
+    storyHandle.dispose();
+    storyHandle = undefined;
+    disposeCount += 1;
+    options.root.setAttribute("data-dispose-count", String(disposeCount));
+    canvasMount?.disposeMechanics();
+    canvasMount = undefined;
+    parts.canvas.replaceChildren();
+  };
+
+  const replaceStory = (
+    next: StoryModule | undefined,
+    storyRoute: LabRoute,
+  ): void => {
+    disposeStory();
+    if (!next || storyRoute.kind !== "story") return;
+    canvasMount = mountStoryCanvas(
+      parts.canvas,
+      next,
+      {
+        storyId: storyRoute.storyId,
+        variant: storyRoute.variant,
+        fixture: storyRoute.fixture,
+      },
+      layout,
+    );
+    storyHandle = canvasMount.handle;
+  };
+
+  const render = (url: URL): void => {
+    const sequence = ++renderSequence;
+    const isCurrent = (): boolean => sequence === renderSequence && !disposed;
+    const context: RenderContext = {
+      route:
+        options.routes?.(url.pathname, url.search) ??
+        resolveStoryRoute(url.pathname, url.search, options.index),
+      isCurrent,
+    };
+    const { route } = context;
+
+    renderUnit("catalog", options.renderCatalog, context, sequence);
+    renderUnit(
+      "details",
+      routeHasDetails(route) ? options.renderDetails : undefined,
+      context,
+      sequence,
+    );
+
+    const story =
+      route.kind === "story" ? storyForId(options.index, route.storyId) : undefined;
+    if (story) {
+      renderUnit("route", undefined, context, sequence);
+      replaceStory(story, route);
+    } else {
+      replaceStory(undefined, route);
+      renderUnit("route", options.renderRoute, context, sequence);
+    }
+  };
+
+  const onClick = (event: Event): void => {
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest<HTMLAnchorElement>("a[data-lab-link]");
+    if (!link || !options.root.contains(link)) return;
+    const next = new URL(link.href, window.location.href);
+    if (next.origin !== window.location.origin) return;
+    event.preventDefault();
+    window.history.pushState(
+      null,
+      "",
+      `${next.pathname}${next.search}${next.hash}`,
+    );
+    render(next);
+  };
+  const onPopState = (): void => render(new URL(window.location.href));
+
+  options.root.addEventListener("click", onClick, {
+    signal: lifecycle.signal,
+  });
+  window.addEventListener("popstate", onPopState, {
+    signal: lifecycle.signal,
+  });
+  render(options.url);
+
+  return {
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      renderSequence += 1;
+      lifecycle.dispose();
+      canvasMount?.disposeMechanics();
+      canvasMount = undefined;
+      if (storyHandle) {
+        storyHandle.dispose();
+        storyHandle = undefined;
+        disposeCount += 1;
+        options.root.setAttribute("data-dispose-count", String(disposeCount));
+      }
+      parts.canvas.replaceChildren();
+      units.details();
+      units.route();
+      units.catalog();
+      options.root.replaceChildren();
+    },
+  };
+}
